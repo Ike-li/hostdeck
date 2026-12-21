@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -283,7 +284,13 @@ func TestALiveOldProcessTreeRefusesATaskWrite(t *testing.T) {
 
 func TestANewTaskDoesNotReuseAnIDThatStillHasHistory(t *testing.T) {
 	dir, root, p := emptyTasks(t)
-	state := `{"version":1,"tasks":{},"runs":[{"id":"run-old","task_id":"old","revision":"rev","trigger":"manual","scheduled_at":null,"accepted_at":"2026-10-27T00:00:00Z","started_at":"2026-10-27T00:00:01Z","finished_at":"2026-10-27T00:00:02Z","status":"succeeded","exit_code":0,"reason":null,"logs":{"stdout":null,"stderr":null,"stdout_truncated":false,"stderr_truncated":false}}],"active":{}}`
+	// The run must stay inside the 30-day history retention window, so its
+	// timestamps are relative to now instead of a fixed date that ages out.
+	accepted := time.Now().Add(-time.Hour).UTC()
+	state := fmt.Sprintf(`{"version":1,"tasks":{},"runs":[{"id":"run-old","task_id":"old","revision":"rev","trigger":"manual","scheduled_at":null,"accepted_at":%q,"started_at":%q,"finished_at":%q,"status":"succeeded","exit_code":0,"reason":null,"logs":{"stdout":null,"stderr":null,"stdout_truncated":false,"stderr_truncated":false}}],"active":{}}`,
+		accepted.Format(time.RFC3339),
+		accepted.Add(time.Second).Format(time.RFC3339),
+		accepted.Add(2*time.Second).Format(time.RFC3339))
 	if err := os.MkdirAll(filepath.Join(dir, "data"), 0700); err != nil {
 		t.Fatal(err)
 	}
